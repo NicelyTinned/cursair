@@ -147,6 +147,7 @@ class Main : ComponentActivity() {
     var saved by remember { mutableStateOf(keys.p.contains("tavily")) }
     OutlinedTextField(search, { search = it }, label = { Text(if (saved) "Tavily key saved" else "Tavily API key") }, visualTransformation = PasswordVisualTransformation())
     TextButton({ if (search.isNotBlank()) { keys.setTavily(search.trim()); search = ""; saved = true } }) { Text("Save search key") }
+    Access()
     Workspace()
     TextButton({ startActivity(Intent(this@Main, Browser::class.java)) }) { Text("Open browser") }
     Text("Shake to hide or show the cursor. Volume down ends a session.")

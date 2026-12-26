@@ -25,6 +25,7 @@ class CursorView(c: Context) : View(c) {
   private val type = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF38E1FF.toInt(); textSize = 38f; typeface = c.resources.getFont(R.font.cyber) }
   private val arrow = Path().apply { moveTo(0f, 0f); lineTo(0f, 70f); lineTo(18f, 54f); lineTo(30f, 80f); lineTo(44f, 73f); lineTo(32f, 49f); lineTo(55f, 47f); close() }
   private var x0 = 100f; private var y0 = 300f
+  fun anchor() = if (jarvis && !box.isEmpty) PointF(box.right, box.bottom) else PointF(x0 + 55f, y0 + 80f)
   private val box = RectF(); private var alphaNow = 0f; private var caption = ""; private var wave = 1f
   private var anim: android.animation.ValueAnimator? = null
   var mode = Mode.IDLE
@@ -41,10 +42,10 @@ class CursorView(c: Context) : View(c) {
     val to = RectF(r); if (to.width() < 80f) to.inset((to.width() - 80f) / 2, 0f); if (to.height() < 80f) to.inset(0f, (to.height() - 80f) / 2)
     val from = RectF(40f, 120f, 240f, 320f)
     caption = "> " + label.take(28).uppercase()
-    anim = run(1300) { t ->
-      val m = (t / .45f).coerceAtMost(1f); val e = 1f - (1f - m) * (1f - m) * (1f - m)
+    anim = run(4000) { t ->
+      val m = (t / .15f).coerceAtMost(1f); val e = 1f - (1f - m) * (1f - m) * (1f - m)
       box.set(from.left + (to.left - from.left) * e, from.top + (to.top - from.top) * e, from.right + (to.right - from.right) * e, from.bottom + (to.bottom - from.bottom) * e)
-      alphaNow = minOf(1f, t / .15f, (1f - t) / .2f).coerceAtLeast(0f)
+      alphaNow = minOf(1f, t / .05f, (1f - t) / .15f).coerceAtLeast(0f)
     }
   }
   override fun onDraw(c: Canvas) {
@@ -103,7 +104,30 @@ class Agent : AccessibilityService(), SensorEventListener {
     val sensors = getSystemService(SensorManager::class.java)
     sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
   }
-  fun hide() { getSystemService(SensorManager::class.java).unregisterListener(this); cursor?.let { wm.removeView(it) }; cursor = null }
+  private var popup: View? = null
+  private val dismiss = Runnable { closePopup() }
+  private val timer = android.os.Handler(android.os.Looper.getMainLooper())
+  fun closePopup() { timer.removeCallbacks(dismiss); popup?.let { wm.removeView(it) }; popup = null }
+  /** Below and right of the cursor, pushed back inside the screen if it would overflow. */
+  fun popup(a: org.json.JSONObject): String {
+    show(); closePopup()
+    val c = cursor ?: return "failed"
+    val screen = resources.displayMetrics
+    val view = panelView(this, a, c.jarvis) { closePopup() }
+    val width = (screen.widthPixels * .75f).toInt()
+    view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((screen.heightPixels * .6f).toInt(), View.MeasureSpec.AT_MOST))
+    val from = c.anchor()
+    val at = params(width, view.measuredHeight, 0).apply {
+      gravity = Gravity.TOP or Gravity.LEFT
+      x = from.x.toInt().coerceIn(0, maxOf(0, screen.widthPixels - width))
+      y = from.y.toInt().coerceIn(0, maxOf(0, screen.heightPixels - view.measuredHeight - 100))
+    }
+    wm.addView(view, at); popup = view
+    if (c.jarvis) android.animation.ObjectAnimator.ofFloat(view, "alpha", 0f, 1f, .3f, 1f, .6f, 1f).apply { duration = 600; start() }
+    timer.postDelayed(dismiss, 30_000)
+    return "shown"
+  }
+  fun hide() { closePopup(); getSystemService(SensorManager::class.java).unregisterListener(this); cursor?.let { wm.removeView(it) }; cursor = null }
 
   fun diagnose() {
     scope.launch {
