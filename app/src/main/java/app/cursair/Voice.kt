@@ -8,6 +8,7 @@ import android.os.*
 import android.util.Base64
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
 import okhttp3.*
 import org.json.*
 import java.util.concurrent.*
