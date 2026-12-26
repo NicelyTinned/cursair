@@ -87,12 +87,12 @@ class Agent : AccessibilityService(), SensorEventListener {
   override fun onServiceConnected() { live = this }
   override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
   override fun onInterrupt() {}
-  override fun onDestroy() { hide(); scope.cancel(); live = null; super.onDestroy() }
+  override fun onDestroy() { popups.close("all"); hide(); scope.cancel(); live = null; super.onDestroy() }
 
   /** Volume down ends the session at once. */
   override fun onKeyEvent(e: KeyEvent): Boolean {
     if (cursor == null || e.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return false
-    stopService(Intent(this, Voice::class.java)); hide(); return true
+    startService(Intent(this, Voice::class.java).setAction("sleep")); hide(); return true
   }
   private fun params(w: Int, h: Int, flags: Int) = WindowManager.LayoutParams(w, h,
     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
@@ -104,30 +104,15 @@ class Agent : AccessibilityService(), SensorEventListener {
     val sensors = getSystemService(SensorManager::class.java)
     sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
   }
-  private var popup: View? = null
-  private val dismiss = Runnable { closePopup() }
-  private val timer = android.os.Handler(android.os.Looper.getMainLooper())
-  fun closePopup() { timer.removeCallbacks(dismiss); popup?.let { wm.removeView(it) }; popup = null }
-  /** Below and right of the cursor, pushed back inside the screen if it would overflow. */
+  private val popups by lazy { Popups(this) }
   fun popup(a: org.json.JSONObject): String {
-    show(); closePopup()
-    val c = cursor ?: return "failed"
-    val screen = resources.displayMetrics
-    val view = panelView(this, a, c.jarvis) { closePopup() }
-    val width = (screen.widthPixels * .75f).toInt()
-    view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((screen.heightPixels * .6f).toInt(), View.MeasureSpec.AT_MOST))
-    val from = c.anchor()
-    val at = params(width, view.measuredHeight, 0).apply {
-      gravity = Gravity.TOP or Gravity.LEFT
-      x = from.x.toInt().coerceIn(0, maxOf(0, screen.widthPixels - width))
-      y = from.y.toInt().coerceIn(0, maxOf(0, screen.heightPixels - view.measuredHeight - 100))
-    }
-    wm.addView(view, at); popup = view
-    if (c.jarvis) android.animation.ObjectAnimator.ofFloat(view, "alpha", 0f, 1f, .3f, 1f, .6f, 1f).apply { duration = 600; start() }
-    timer.postDelayed(dismiss, 30_000)
-    return "shown"
+    val from = cursor?.anchor() ?: PointF(60f, 200f)
+    return popups.show(a, (application as App).keys.p.getBoolean("jarvis", false), from)
   }
-  fun hide() { closePopup(); getSystemService(SensorManager::class.java).unregisterListener(this); cursor?.let { wm.removeView(it) }; cursor = null }
+  fun arrangePopup(a: org.json.JSONObject) = popups.arrange(a)
+  fun listPopups() = popups.describe()
+  fun closePopup(id: String): String { popups.close(id.ifBlank { "all" }); return "closed" }
+  fun hide() { getSystemService(SensorManager::class.java).unregisterListener(this); cursor?.let { wm.removeView(it) }; cursor = null }
 
   fun diagnose() {
     scope.launch {
@@ -155,7 +140,10 @@ class Agent : AccessibilityService(), SensorEventListener {
       }
       for (i in 0 until n.childCount) walk(n.getChild(i))
     }
-    walk(appRoot()); nodes = found; labels = found.map { label(it) }
+    val apps = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.sortedByDescending { it.layer }.mapNotNull { it.root }
+    if (apps.isEmpty()) walk(rootInActiveWindow)
+    else apps.forEachIndexed { i, root -> text.append("-- window $i: ${root.packageName}\n"); walk(root) }
+    nodes = found; labels = found.map { label(it) }
     return text.toString()
   }
 
@@ -165,6 +153,7 @@ class Agent : AccessibilityService(), SensorEventListener {
     val result = when (name) {
       "look" -> "ok"
       "home" -> if (performGlobalAction(GLOBAL_ACTION_HOME)) "ok" else "failed"
+      "recents" -> if (performGlobalAction(GLOBAL_ACTION_RECENTS)) "ok" else "failed"
       "open_app" -> open(args["text"] as? String ?: "")
       else -> Core.parse(name, args, nodes.size)?.let { perform(it) } ?: "invalid action"
     }

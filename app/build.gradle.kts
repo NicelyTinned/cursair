@@ -12,6 +12,8 @@ android {
   kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+  implementation("net.java.dev.jna:jna:5.13.0@aar")
+  implementation("com.alphacephei:vosk-android:0.3.47@aar")
   implementation(project(":core"))
   implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
   implementation("androidx.room:room-ktx:2.6.1")

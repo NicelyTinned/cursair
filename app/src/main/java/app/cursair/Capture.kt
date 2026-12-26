@@ -31,7 +31,9 @@ class Capture : Service() {
     projection = p
     p.registerCallback(object : MediaProjection.Callback() { override fun onStop() { stopSelf() } }, main)
     val m = resources.displayMetrics
-    val w = 720; val h = 720 * m.heightPixels / m.widthPixels
+    val real = Point()
+    @Suppress("DEPRECATION") getSystemService(DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealSize(real)
+    val w = 720; val h = 720 * real.y / real.x
     val r = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2); reader = r
     display = p.createVirtualDisplay("cursair", w, h, m.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, null)
     poll()

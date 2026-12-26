@@ -54,13 +54,12 @@ class Main : ComponentActivity() {
 
   @Composable fun Home(keys: Keys, open: (Int) -> Unit) {
     var jarvis by remember { mutableStateOf(keys.p.getBoolean("jarvis", false)) }
-    var wake by remember { mutableStateOf(keys.p.getBoolean("wake", false)) }
     Column(Modifier.fillMaxWidth().padding(top = 160.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
       VoicePanel()
       Row {
         FilterChip(jarvis, { jarvis = !jarvis; keys.p.edit().putBoolean("jarvis", jarvis).apply() }, { Text("Jarvis") })
         Spacer(Modifier.width(12.dp))
-        FilterChip(wake, { wake = !wake; keys.p.edit().putBoolean("wake", wake).apply() }, { Text("Wake word") })
+        WakeChip()
       }
       Row { listOf("History", "Models", "Settings").forEachIndexed { i, t -> TextButton({ open(i + 1) }) { Text(t) } } }
     }
