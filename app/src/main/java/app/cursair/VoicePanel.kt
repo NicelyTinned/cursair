@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 @Composable fun VoicePanel() {
   val c = LocalContext.current
   val keys = remember { (c.applicationContext as App).keys }
-  val on = Voice.status == "Listening" || Voice.status == "Connecting…" || Voice.status == "Reconnecting…"
+  val on = Voice.status == "Standby" || Voice.status == "Listening" || Voice.status == "Connecting…" || Voice.status == "Reconnecting…"
   fun begin() {
     c.startForegroundService(Intent(c, Voice::class.java))
     (c as Activity).moveTaskToBack(true)

@@ -18,32 +18,51 @@ enum class Mode(val color: Long) {
 }
 
 class CursorView(c: Context) : View(c) {
+  var jarvis = false
+  var size = 1f
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; setShadowLayer(24f, 0f, 0f, 0xFF795BFF.toInt()) }
+  private val hud = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 7f; color = 0xFF38E1FF.toInt() }
+  private val type = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF38E1FF.toInt(); textSize = 38f; typeface = c.resources.getFont(R.font.cyber) }
   private val arrow = Path().apply { moveTo(0f, 0f); lineTo(0f, 70f); lineTo(18f, 54f); lineTo(30f, 80f); lineTo(44f, 73f); lineTo(32f, 49f); lineTo(55f, 47f); close() }
   private var x0 = 100f; private var y0 = 300f
-  init { setLayerType(LAYER_TYPE_SOFTWARE, null) }
-  var target: Rect? = null
-  var size = 1f
+  private val box = RectF(); private var alphaNow = 0f; private var caption = ""; private var wave = 1f
+  private var anim: android.animation.ValueAnimator? = null
   var mode = Mode.IDLE
-    set(v) { field = v; paint.setShadowLayer(24f, 0f, 0f, v.color.toInt()); if (v == Mode.INTERACTING) ripple(); invalidate() }
-  private var wave = 1f
-  private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f }
-  private fun ripple() = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-    duration = 350; addUpdateListener { wave = it.animatedValue as Float; invalidate() }; start()
+    set(v) { field = v; paint.setShadowLayer(24f, 0f, 0f, v.color.toInt()); if (v == Mode.INTERACTING && !jarvis) ripple(); invalidate() }
+  init { setLayerType(LAYER_TYPE_SOFTWARE, null) }
+  private fun run(ms: Long, step: (Float) -> Unit) = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+    duration = ms; addUpdateListener { step(it.animatedValue as Float); invalidate() }; start()
   }
-  fun moveTo(x: Float, y: Float) {
-    val sx = x0; val sy = y0
-    android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-      duration = 400
-      addUpdateListener { val t = it.animatedValue as Float; x0 = sx + (x - sx) * t; y0 = sy + (y - sy) * t; invalidate() }
-      start()
+  private fun ripple() { run(350) { wave = it } }
+  fun moveTo(x: Float, y: Float) { val sx = x0; val sy = y0; run(400) { x0 = sx + (x - sx) * it; y0 = sy + (y - sy) * it } }
+  /** Jarvis: brackets fade in at a corner, fly to the target, hold, then fade out. */
+  fun lock(r: Rect, label: String) {
+    anim?.cancel()
+    val to = RectF(r); if (to.width() < 80f) to.inset((to.width() - 80f) / 2, 0f); if (to.height() < 80f) to.inset(0f, (to.height() - 80f) / 2)
+    val from = RectF(40f, 120f, 240f, 320f)
+    caption = "> " + label.take(28).uppercase()
+    anim = run(1300) { t ->
+      val m = (t / .45f).coerceAtMost(1f); val e = 1f - (1f - m) * (1f - m) * (1f - m)
+      box.set(from.left + (to.left - from.left) * e, from.top + (to.top - from.top) * e, from.right + (to.right - from.right) * e, from.bottom + (to.bottom - from.bottom) * e)
+      alphaNow = minOf(1f, t / .15f, (1f - t) / .2f).coerceAtLeast(0f)
     }
   }
   override fun onDraw(c: Canvas) {
     val at = IntArray(2); getLocationOnScreen(at)
-    target?.let { ring.color = mode.color.toInt(); c.drawRect((it.left - at[0]).toFloat(), (it.top - at[1]).toFloat(), (it.right - at[0]).toFloat(), (it.bottom - at[1]).toFloat(), ring) }
-    c.translate(x0 - at[0], y0 - at[1]); if (wave < 1f) { ring.color = mode.color.toInt(); ring.alpha = (255 * (1 - wave)).toInt(); c.drawCircle(0f, 0f, 20f + 60f * wave, ring) }
-    c.scale(size, size); c.drawPath(arrow, paint)
+    c.translate(-at[0].toFloat(), -at[1].toFloat())
+    if (jarvis) {
+      if (alphaNow <= 0f) return
+      hud.alpha = (255 * alphaNow).toInt(); type.alpha = hud.alpha
+      val n = minOf(box.width(), box.height()) * .25f
+      for ((x, dx) in listOf(box.left to n, box.right to -n)) for ((y, dy) in listOf(box.top to n, box.bottom to -n)) {
+        c.drawLine(x, y, x + dx, y, hud); c.drawLine(x, y, x, y + dy, hud)
+      }
+      c.drawText(caption, box.left, if (box.top > 100f) box.top - 16f else box.bottom + 44f, type)
+    } else {
+      c.translate(x0, y0)
+      if (wave < 1f) { hud.color = mode.color.toInt(); hud.alpha = (255 * (1 - wave)).toInt(); c.drawCircle(0f, 0f, 20f + 60f * wave, hud) }
+      c.scale(size, size); c.drawPath(arrow, paint)
+    }
   }
 }
 
@@ -62,6 +81,7 @@ class Agent : AccessibilityService(), SensorEventListener {
   private val scope = MainScope()
   private var cursor: CursorView? = null
   private var nodes = listOf<AccessibilityNodeInfo>()
+  private var labels = listOf<String>()
   private val wm get() = getSystemService(WindowManager::class.java)
   override fun onServiceConnected() { live = this }
   override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
@@ -77,7 +97,7 @@ class Agent : AccessibilityService(), SensorEventListener {
     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
   fun show() {
     if (cursor != null) return
-    val c = CursorView(this).apply { size = (application as App).keys.p.getInt("size", 100) / 100f }
+    val c = CursorView(this).apply { jarvis = (application as App).keys.p.getBoolean("jarvis", false); size = (application as App).keys.p.getInt("size", 100) / 100f }
     wm.addView(c, params(-1, -1, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS))
     cursor = c
     val sensors = getSystemService(SensorManager::class.java)
@@ -111,7 +131,7 @@ class Agent : AccessibilityService(), SensorEventListener {
       }
       for (i in 0 until n.childCount) walk(n.getChild(i))
     }
-    walk(appRoot()); nodes = found
+    walk(appRoot()); nodes = found; labels = found.map { label(it) }
     return text.toString()
   }
 
@@ -136,16 +156,23 @@ class Agent : AccessibilityService(), SensorEventListener {
   }
   private suspend fun perform(a: Act): String {
     val node = nodes.getOrNull(a.id)
-    if (node != null && !node.refresh()) return "screen changed, choose again"
+    if (node != null && (!node.refresh() || !node.isVisibleToUser || label(node) != labels[a.id])) return "screen changed, look again"
     val r = Rect(); node?.getBoundsInScreen(r)
     if (a.name == "tap_at") {
       val s = Point(); @Suppress("DEPRECATION") wm.defaultDisplay.getRealSize(s)
       val px = a.x * (s.x - 1) / 1000; val py = a.y * (s.y - 1) / 1000
       r.set(px, py, px, py)
+      // Snap a near-miss to the smallest clickable element under the point.
+      nodes.filter { it.isClickable }.map { n -> Rect().also { n.getBoundsInScreen(it) } }
+        .filter { it.contains(px, py) }.minByOrNull { it.width() * it.height() }?.let { r.set(it) }
     }
     val c = cursor ?: return "stopped"
-    c.target = if (node != null) Rect(r) else null
-    if (node != null || a.name == "tap_at") { c.mode = Mode.MOVING; c.moveTo(r.exactCenterX(), r.exactCenterY()); delay(420) }
+    val aim = node != null || a.name == "tap_at"
+    if (aim) {
+      c.mode = Mode.MOVING
+      if (c.jarvis) { c.lock(r, node?.let { label(it) } ?: "target"); delay(800) }
+      else { c.moveTo(r.exactCenterX(), r.exactCenterY()); delay(420) }
+    }
     val name = node?.let { label(it) } ?: ""
     if ((application as App).keys.p.getBoolean("ask", false) && Core.needsConfirm(a, name)) {
       c.mode = Mode.WAITING_FOR_USER
@@ -153,7 +180,7 @@ class Agent : AccessibilityService(), SensorEventListener {
     }
     c.mode = Mode.INTERACTING
     val ok = when (a.name) {
-      "tap" -> node!!.performAction(AccessibilityNodeInfo.ACTION_CLICK) || press(r, 60)
+      "tap" -> click(node!!) || press(r, 60)
       "long_press" -> node!!.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK) || press(r, 700)
       "tap_at" -> press(r, 60)
       "type" -> !node!!.isPassword && node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,
@@ -168,6 +195,31 @@ class Agent : AccessibilityService(), SensorEventListener {
       else -> true
     }
     return if (ok) "ok" else "failed"
+  }
+  /** Clicks the element, or a clickable parent of about the same size. */
+  private fun click(n: AccessibilityNodeInfo): Boolean {
+    val own = Rect().also { n.getBoundsInScreen(it) }
+    var p: AccessibilityNodeInfo? = n
+    while (p != null && !p.isClickable) p = p.parent
+    val r = Rect().also { p?.getBoundsInScreen(it) }
+    return p != null && r.width() * r.height() <= 4 * own.width() * own.height() && p.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+  }
+  /** Draws element numbers on the model's copy of the screenshot, never on the phone. */
+  private fun mark(src: Bitmap): Bitmap {
+    val out = src.copy(Bitmap.Config.ARGB_8888, true)
+    val size = Point(); @Suppress("DEPRECATION") wm.defaultDisplay.getRealSize(size)
+    val s = out.width.toFloat() / size.x
+    val canvas = Canvas(out)
+    val line = Paint().apply { style = Paint.Style.STROKE; color = Color.MAGENTA }
+    val num = Paint().apply { color = Color.MAGENTA; textSize = 18f; isFakeBoldText = true }
+    nodes.forEachIndexed { i, n ->
+      if (n.isClickable || n.isEditable) {
+        val r = Rect().also { n.getBoundsInScreen(it) }
+        canvas.drawRect(r.left * s, r.top * s, r.right * s, r.bottom * s, line)
+        canvas.drawText("$i", r.left * s + 2, r.top * s + 18, num)
+      }
+    }
+    return out
   }
   /** Only used when the user turns on "Ask before risky taps". */
   private suspend fun allowed(question: String): Boolean {
@@ -203,7 +255,7 @@ class Agent : AccessibilityService(), SensorEventListener {
       bmp = d.await()?.let { Bitmap.createScaledBitmap(it, 720, 720 * it.height / it.width, true) }
     }
     val out = java.io.ByteArrayOutputStream()
-    bmp?.compress(Bitmap.CompressFormat.JPEG, 60, out) ?: return null
+    bmp?.let { mark(it) }?.compress(Bitmap.CompressFormat.JPEG, 60, out) ?: return null
     return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
   }
 }

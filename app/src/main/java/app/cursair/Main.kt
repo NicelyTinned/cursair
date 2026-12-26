@@ -39,16 +39,11 @@ class Main : ComponentActivity() {
           bodyLarge = t.bodyLarge.copy(fontFamily = inter), bodyMedium = t.bodyMedium.copy(fontFamily = inter), bodySmall = t.bodySmall.copy(fontFamily = inter),
           labelLarge = t.labelLarge.copy(fontFamily = inter), labelMedium = t.labelMedium.copy(fontFamily = inter))) {
         var tab by remember { mutableIntStateOf(0) }
-        Scaffold(bottomBar = {
-          NavigationBar {
-            listOf("Home", "Sessions", "Models", "Settings").forEachIndexed { i, t ->
-              NavigationBarItem(tab == i, { tab = i }, { Text("●") }, label = { Text(t) })
-            }
-          }
-        }) { pad ->
+        Scaffold { pad ->
+          androidx.activity.compose.BackHandler(tab != 0) { tab = 0 }
           key(tab) {
             Column(Modifier.padding(pad).padding(20.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-              when (tab) { 0 -> Home(keys); 1 -> History(); 2 -> Models(keys); else -> Config(keys) }
+              when (tab) { 0 -> Home(keys) { tab = it }; 1 -> History(); 2 -> Models(keys); else -> Config(keys) }
             }
           }
         }
@@ -57,10 +52,17 @@ class Main : ComponentActivity() {
     }
   }
 
-  @Composable fun Home(keys: Keys) {
-    Column(Modifier.fillMaxWidth().padding(top = 120.dp), Arrangement.spacedBy(24.dp), Alignment.CenterHorizontally) {
-      Text("Cursair", style = MaterialTheme.typography.headlineLarge)
+  @Composable fun Home(keys: Keys, open: (Int) -> Unit) {
+    var jarvis by remember { mutableStateOf(keys.p.getBoolean("jarvis", false)) }
+    var wake by remember { mutableStateOf(keys.p.getBoolean("wake", false)) }
+    Column(Modifier.fillMaxWidth().padding(top = 160.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
       VoicePanel()
+      Row {
+        FilterChip(jarvis, { jarvis = !jarvis; keys.p.edit().putBoolean("jarvis", jarvis).apply() }, { Text("Jarvis") })
+        Spacer(Modifier.width(12.dp))
+        FilterChip(wake, { wake = !wake; keys.p.edit().putBoolean("wake", wake).apply() }, { Text("Wake word") })
+      }
+      Row { listOf("History", "Models", "Settings").forEachIndexed { i, t -> TextButton({ open(i + 1) }) { Text(t) } } }
     }
   }
 
