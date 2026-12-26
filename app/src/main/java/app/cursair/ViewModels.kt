@@ -20,7 +20,7 @@ class ModelsViewModel(private val keys: Keys) : ViewModel() {
     try {
       val k = keys.next()
       models = withContext(Dispatchers.IO) { api(k, "models?pageSize=1000") }.getJSONArray("models").objects()
-        .filter { it.optString("supportedGenerationMethods").contains("GenerateContent", true) }
+        .filter { it.optString("supportedGenerationMethods").contains("bidiGenerateContent") }
       note = "Connected: ${models.size} models"
     } catch (e: Exception) { note = "Error: ${e.message}" }
     done()

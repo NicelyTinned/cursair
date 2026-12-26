@@ -19,16 +19,8 @@ import androidx.compose.ui.unit.dp
     if (it.resultCode == Activity.RESULT_OK)
       c.startForegroundService(Intent(c, Capture::class.java).putExtra("code", it.resultCode).putExtra("data", it.data))
   }
-  Text("Live workspace", style = MaterialTheme.typography.titleMedium)
   Row {
     Button({ ask.launch(c.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()) }) { Text("Share screen") }
     TextButton({ c.stopService(Intent(c, Capture::class.java)) }) { Text("Stop sharing") }
   }
-  Capture.frame?.let { Image(it.asImageBitmap(), "Screen preview", Modifier.fillMaxWidth().height(320.dp)) }
-  Text("Agent: ${Agent.state}")
-  Row {
-    TextButton({ Agent.paused = !Agent.paused }) { Text(if (Agent.paused) "Resume" else "Pause") }
-    TextButton({ Agent.live?.stop() }) { Text("Stop agent") }
-  }
-  Text(Agent.last)
 }

@@ -20,7 +20,6 @@ class Browser : Activity() {
     url = EditText(this).apply { hint = "Address"; isSingleLine = true }
     bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
     frame = FrameLayout(this)
-    val task = EditText(this).apply { hint = "Ask Cursair about this page"; isSingleLine = true }
     fun button(t: String, f: () -> Unit) = Button(this).apply { text = t; setOnClickListener { f() } }
     fun row(vararg v: View) = LinearLayout(this).apply { v.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) } }
     setContentView(LinearLayout(this).apply {
@@ -30,12 +29,6 @@ class Browser : Activity() {
         button("+") { newTab() }, button("⇄") { show((at + 1) % tabs.size) }, button("×") { close() }))
       addView(bar)
       addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
-      addView(row(task, button("Run") {
-        val model = (application as App).keys.p.getString("model", "")!!
-        val a = Agent.live
-        if (a == null || model.isBlank()) Toast.makeText(this@Browser, "Enable accessibility and pick a model", Toast.LENGTH_LONG).show()
-        else a.run(task.text.toString(), model)
-      }))
     })
     newTab()
   }

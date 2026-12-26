@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
@@ -57,26 +58,10 @@ class Main : ComponentActivity() {
   }
 
   @Composable fun Home(keys: Keys) {
-    var goal by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    val model = keys.p.getString("model", "")!!
-    Text("Cursair", style = MaterialTheme.typography.headlineLarge)
-    Text("Your cursor, your co-pilot.")
-    Text("Model: ${model.ifBlank { "none" }} · ${keys.count()} key(s)")
-    OutlinedTextField(goal, { goal = it }, Modifier.fillMaxWidth(), placeholder = { Text("What would you like me to do?") })
-    Button({
-      val a = Agent.live
-      if (a == null) note = "Enable Cursair in Settings first"
-      else if (goal.isBlank() || model.isBlank()) note = "Enter a task and choose a model"
-      else { moveTaskToBack(true); a.run(goal, model) }
-    }) { Text("Start session") }
-    Text(note)
-    VoicePanel()
-    Workspace()
-    Button({ startActivity(Intent(this, Browser::class.java)) }) { Text("Open browser") }
-    listOf("Open the clock app", "Scroll down and read this page").forEach { e -> TextButton({ goal = e }) { Text(e) } }
-    val recent by store.all.collectAsState(emptyList())
-    recent.take(3).forEach { Text("Recent: ${it.goal}") }
+    Column(Modifier.fillMaxWidth().padding(top = 120.dp), Arrangement.spacedBy(24.dp), Alignment.CenterHorizontally) {
+      Text("Cursair", style = MaterialTheme.typography.headlineLarge)
+      VoicePanel()
+    }
   }
 
   @Composable fun History() {
@@ -118,8 +103,9 @@ class Main : ComponentActivity() {
     OutlinedTextField(name, { name = it }, label = { Text("Key name") })
     OutlinedTextField(secret, { secret = it }, label = { Text("Gemini API key") }, visualTransformation = PasswordVisualTransformation())
     Button({ if (secret.isNotBlank()) { keys.add(name.ifBlank { "Key" }, secret.trim()); name = ""; secret = ""; list = keys.all() } }) { Text("Add key") }
-    OutlinedTextField(model, { choose(it.trim()) }, label = { Text("Agent model ID") })
     TextButton({ catalog.fetch { list = keys.all() } }) { Text("Test connection / refresh models") }
+    var live by remember(catalog.note) { mutableStateOf(keys.p.getString("live", "")!!) }
+    OutlinedTextField(live, { live = it.trim(); keys.p.edit().putString("live", live).apply() }, label = { Text("Live model ID") })
     Text(catalog.note)
     OutlinedTextField(q, { q = it }, label = { Text("Search models") })
     val found = catalog.models.filter { q.isBlank() || it.getString("name").contains(q, true) }
@@ -153,11 +139,12 @@ class Main : ComponentActivity() {
     }, label = { Text("API or private relay URL (https)") })
     Text("A relay receives your key and screen data. Use only one you control.")
     TextButton({ store.clear(); keys.p.edit().clear().apply(); recreate() }) { Text("Delete all local data") }
+    var confirm by remember { mutableStateOf(keys.p.getBoolean("ask", false)) }
+    Row { Switch(confirm, { confirm = it; keys.p.edit().putBoolean("ask", it).apply() }); Text("  Ask before risky taps") }
+    Workspace()
+    TextButton({ startActivity(Intent(this@Main, Browser::class.java)) }) { Text("Open browser") }
+    Text("Shake to hide or show the cursor. Volume down ends a session.")
     Setting(keys, "size", "Cursor size %", 100, 50..200)
-    Setting(keys, "steps", "Max steps per task", 20, 1..50)
-    Setting(keys, "minutes", "Session timeout (minutes)", 5, 1..30)
-    var all by remember { mutableStateOf(keys.p.getBoolean("confirmAll", false)) }
-    Row { Switch(all, { all = it; keys.p.edit().putBoolean("confirmAll", it).apply() }); Text("  Confirm every action") }
     var voice by remember { mutableStateOf(keys.p.getString("voice", "")!!) }
     OutlinedTextField(voice, { voice = it.trim(); keys.p.edit().putString("voice", voice).apply() }, label = { Text("Voice name (blank = default)") })
     var light by remember { mutableStateOf(keys.p.getBoolean("light", false)) }
