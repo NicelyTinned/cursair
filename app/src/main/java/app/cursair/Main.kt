@@ -139,6 +139,13 @@ class Main : ComponentActivity() {
     var base by remember { mutableStateOf(keys.p.getString("base", baseUrl)!!) }
     Text("Accessibility access lets Cursair read and operate the screen. Screen text is sent to Gemini during a session.")
     Button({ startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Accessibility settings") }
+    var test by remember { mutableStateOf("") }
+    Button({
+      val a = Agent.live
+      if (a == null) test = "Service NOT running. Turn Cursair off and on in Accessibility settings."
+      else { test = "Testing in 5 seconds"; moveTaskToBack(true); a.diagnose() }
+    }) { Text("Test screen access") }
+    Text(test)
     Row { Switch(shots, { shots = it; keys.p.edit().putBoolean("shots", it).apply() }); Text("  Send screenshots (Android 11+)") }
     OutlinedTextField(base, {
       base = it.trim().trimEnd('/')
