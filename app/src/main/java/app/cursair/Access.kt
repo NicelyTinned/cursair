@@ -11,6 +11,17 @@ import androidx.compose.ui.platform.LocalContext
 @Composable fun Access() {
   val c = LocalContext.current
   val prefs = remember { (c.applicationContext as App).keys.p }
+  var free by remember { mutableStateOf(prefs.getBoolean("freeShell", false)) }
+  val termux = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+  TextButton({ termux.launch("com.termux.permission.RUN_COMMAND") }) { Text("Allow Termux access") }
+  androidx.compose.foundation.layout.Row { Switch(free, { free = it; prefs.edit().putBoolean("freeShell", it).apply() }); Text("  Run commands without asking") }
+  val data = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+  TextButton({ data.launch("android.permission.READ_CONTACTS") }) { Text("Allow contacts") }
+  TextButton({ data.launch("android.permission.READ_CALENDAR") }) { Text("Allow calendar") }
+  TextButton({ c.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }) { Text("Notification access") }
+  var memory by remember { mutableStateOf(Assist.memory(c)) }
+  Text("Memory: " + memory.joinToString("; ").ifBlank { "empty" })
+  TextButton({ Assist.forgetAll(c); memory = emptyList() }) { Text("Clear memory") }
   val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
     if (uri != null) {
       c.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)

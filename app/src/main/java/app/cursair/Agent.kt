@@ -35,7 +35,7 @@ class CursorView(c: Context) : View(c) {
     duration = ms; addUpdateListener { step(it.animatedValue as Float); invalidate() }; start()
   }
   private fun ripple() { run(350) { wave = it } }
-  fun moveTo(x: Float, y: Float) { val sx = x0; val sy = y0; run(400) { x0 = sx + (x - sx) * it; y0 = sy + (y - sy) * it } }
+  fun moveTo(x: Float, y: Float) { val sx = x0; val sy = y0; run(220) { x0 = sx + (x - sx) * it; y0 = sy + (y - sy) * it } }
   /** Jarvis: brackets fade in at a corner, fly to the target, hold, then fade out. */
   fun lock(r: Rect, label: String) {
     anim?.cancel()
@@ -52,6 +52,12 @@ class CursorView(c: Context) : View(c) {
     val at = IntArray(2); getLocationOnScreen(at)
     c.translate(-at[0].toFloat(), -at[1].toFloat())
     if (jarvis) {
+      val turn = (System.currentTimeMillis() / 6 % 360).toFloat()
+      val cx = width - 70f + at[0]; val cy = 150f
+      hud.color = mode.color.toInt(); hud.alpha = 220
+      c.drawArc(cx - 30f, cy - 30f, cx + 30f, cy + 30f, turn, 260f, false, hud)
+      c.drawCircle(cx, cy, 10f, hud); hud.color = 0xFF38E1FF.toInt()
+      postInvalidateDelayed(50)
       if (alphaNow <= 0f) return
       hud.alpha = (255 * alphaNow).toInt(); type.alpha = hud.alpha
       val n = minOf(box.width(), box.height()) * .25f
@@ -85,7 +91,13 @@ class Agent : AccessibilityService(), SensorEventListener {
   private var labels = listOf<String>()
   private val wm get() = getSystemService(WindowManager::class.java)
   override fun onServiceConnected() { live = this }
-  override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
+  private var changed = 0L
+  override fun onAccessibilityEvent(e: AccessibilityEvent?) { if (e?.packageName != packageName) changed = System.currentTimeMillis() }
+  /** Continues as soon as the screen stops changing, after 2 s at most. */
+  private suspend fun settle() {
+    val start = System.currentTimeMillis(); delay(200)
+    while (System.currentTimeMillis() - changed < 250 && System.currentTimeMillis() - start < 2000) delay(50)
+  }
   override fun onInterrupt() {}
   override fun onDestroy() { popups.close("all"); hide(); scope.cancel(); live = null; super.onDestroy() }
 
@@ -157,8 +169,55 @@ class Agent : AccessibilityService(), SensorEventListener {
       "open_app" -> open(args["text"] as? String ?: "")
       else -> Core.parse(name, args, nodes.size)?.let { perform(it) } ?: "invalid action"
     }
-    delay(700)
+    settle()
     return "$result\n${screen()}"
+  }
+  /** Runs steps found by name. Stops at anything missing, ambiguous or risky. */
+  suspend fun runSteps(steps: org.json.JSONArray): String {
+    show()
+    val log = StringBuilder()
+    for (i in 0 until minOf(steps.length(), 12)) {
+      val step = steps.optJSONObject(i) ?: break
+      val action = step.optString("action"); val target = step.optString("target"); val text = step.optString("text")
+      val problem: String? = when (action) {
+        "open_app" -> if (open(text.ifBlank { target }) == "opened") null else "app not found"
+        "back", "home", "swipe_up", "swipe_down" -> {
+          if (action == "home") performGlobalAction(GLOBAL_ACTION_HOME) else Core.parse(action, emptyMap(), 0)?.let { perform(it) }
+          null
+        }
+        "scroll_to" -> {
+          var tries = 0
+          screen()
+          while (labels.none { target.isNotBlank() && it.contains(target, true) } && tries++ < 8) {
+            val list = nodes.find { it.isScrollable }
+            if (list == null || !list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) break
+            settle(); screen()
+          }
+          if (labels.any { target.isNotBlank() && it.contains(target, true) }) null else "'$target' not found"
+        }
+        "tap", "type" -> {
+          var hits = listOf<Int>()
+          var tries = 0
+          while (hits.isEmpty() && tries++ < 10) {
+            screen()
+            val fits = nodes.indices.filter { if (action == "type") nodes[it].isEditable else true }
+            hits = fits.filter { labels[it].equals(target, true) }
+              .ifEmpty { fits.filter { target.isNotBlank() && labels[it].contains(target, true) } }
+              .ifEmpty { if (action == "type" && target.isBlank()) fits else emptyList() }
+            if (hits.isEmpty()) delay(300)
+          }
+          val act = hits.singleOrNull()?.let { Act(if (action == "type") "type" else "tap", it, text) }
+          if (act == null) "found ${hits.size} matches for '$target'"
+          else if (Core.needsConfirm(act, labels[act.id])) "'$target' may be consequential; do it as a single tap"
+          else perform(act).takeIf { it != "ok" }
+        }
+        else -> "unknown step"
+      }
+      if (problem != null) { log.append("stopped at step ${i + 1}: $problem\n"); break }
+      log.append("step ${i + 1} $action ok\n")
+      settle()
+    }
+    return "$log${screen()}"
   }
   private fun open(app: String): String {
     val all = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
@@ -183,8 +242,8 @@ class Agent : AccessibilityService(), SensorEventListener {
     val aim = node != null || a.name == "tap_at"
     if (aim) {
       c.mode = Mode.MOVING
-      if (c.jarvis) { c.lock(r, node?.let { label(it) } ?: "target"); delay(800) }
-      else { c.moveTo(r.exactCenterX(), r.exactCenterY()); delay(420) }
+      if (c.jarvis) { c.lock(r, node?.let { label(it) } ?: "target"); delay(600) }
+      else { c.moveTo(r.exactCenterX(), r.exactCenterY()); delay(230) }
     }
     val name = node?.let { label(it) } ?: ""
     if ((application as App).keys.p.getBoolean("ask", false) && Core.needsConfirm(a, name)) {
@@ -235,7 +294,7 @@ class Agent : AccessibilityService(), SensorEventListener {
     return out
   }
   /** Only used when the user turns on "Ask before risky taps". */
-  private suspend fun allowed(question: String): Boolean {
+  suspend fun allowed(question: String): Boolean {
     val answer = CompletableDeferred<Boolean>()
     val box = LinearLayout(this).apply {
       setBackgroundColor(0xEE17152B.toInt()); orientation = LinearLayout.VERTICAL

@@ -7,7 +7,15 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,10 +42,23 @@ private fun ready(c: Context): Boolean {
   val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
     if (it[Manifest.permission.RECORD_AUDIO] == true) talk() else Voice.status = "Microphone permission denied"
   }
+  val spin by rememberInfiniteTransition(label = "core").animateFloat(0f, 360f,
+    infiniteRepeatable(tween(if (Voice.inSession) 2500 else 9000, easing = LinearEasing)), label = "spin")
+  val jarvis = remember(Voice.status) { (c.applicationContext as App).keys.p.getBoolean("jarvis", false) }
+  Box(contentAlignment = Alignment.Center) {
+  Canvas(Modifier.size(220.dp)) {
+    val cyan = Color(if (jarvis) 0xFF38E1FF else 0xFF795BFF)
+    val grow = 1f - Voice.level * .08f
+    listOf(1f to 1f, .9f to -1.6f, .8f to 2.3f).forEach { (r, speed) ->
+      val d = size.minDimension * r * grow
+      drawArc(cyan, spin * speed, 250f, false, Offset((size.width - d) / 2, (size.height - d) / 2), Size(d, d), style = Stroke(3.dp.toPx()))
+    }
+  }
   Button({
     if (Voice.inSession) c.startService(Intent(c, Voice::class.java).setAction("sleep"))
     else if (ready(c)) ask.launch(needed)
   }, Modifier.size(140.dp), shape = CircleShape) { Text(if (Voice.inSession) "End" else "Talk") }
+  }
   Text(Voice.status)
 }
 

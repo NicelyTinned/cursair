@@ -61,6 +61,7 @@ class Main : ComponentActivity() {
         Spacer(Modifier.width(12.dp))
         WakeChip()
       }
+      TextButton({ startActivity(Intent(this@Main, BoardActivity::class.java)) }) { Text("Workspace") }
       Row { listOf("History", "Models", "Settings").forEachIndexed { i, t -> TextButton({ open(i + 1) }) { Text(t) } } }
     }
   }
