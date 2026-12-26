@@ -141,6 +141,10 @@ class Main : ComponentActivity() {
     TextButton({ store.clear(); keys.p.edit().clear().apply(); recreate() }) { Text("Delete all local data") }
     var confirm by remember { mutableStateOf(keys.p.getBoolean("ask", false)) }
     Row { Switch(confirm, { confirm = it; keys.p.edit().putBoolean("ask", it).apply() }); Text("  Ask before risky taps") }
+    var search by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(keys.p.contains("tavily")) }
+    OutlinedTextField(search, { search = it }, label = { Text(if (saved) "Tavily key saved" else "Tavily API key") }, visualTransformation = PasswordVisualTransformation())
+    TextButton({ if (search.isNotBlank()) { keys.setTavily(search.trim()); search = ""; saved = true } }) { Text("Save search key") }
     Workspace()
     TextButton({ startActivity(Intent(this@Main, Browser::class.java)) }) { Text("Open browser") }
     Text("Shake to hide or show the cursor. Volume down ends a session.")
