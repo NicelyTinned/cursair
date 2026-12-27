@@ -38,6 +38,7 @@ object Tools {
     "ask_model" to ("Consult a stronger Gemini text model for hard reasoning, code or writing. model = hydrogen, helium, flash38 or flash36. Give it all the context in text" to
       """{"model":{"type":"STRING"},"text":{"type":"STRING"}}"""),
     "recent_sms" to ("Recent text messages" to "{}"), "call_log" to ("Recent calls" to "{}"), "location" to ("Last known location" to "{}"),
+    "read_page" to ("Read the full text of a web page. text = its address, for example one from web_search" to """{"text":{"type":"STRING"}}"""),
     "close_popup" to ("Close a floating window by id, or all" to """{"id":{"type":"STRING"}}"""))
   private var found = listOf<Pair<String, Uri>>()
 
