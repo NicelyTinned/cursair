@@ -87,6 +87,14 @@ fun tavily(key: String, query: String): String {
   }
 }
 
+/** Blocking. One question to a text model. */
+fun consult(key: String, model: String, prompt: String): String {
+  val id = mapOf("hydrogen" to "gemini-4-hydrogen", "helium" to "gemini-helium", "flash38" to "gemini-3.8-flash", "flash36" to "gemini-3.6-flash")[model] ?: "gemini-helium"
+  val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+  val parts = api(key, "models/$id:generateContent", body).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+  return "$id says:\n" + (0 until parts.length()).map { parts.getJSONObject(it) }.filter { !it.optBoolean("thought") }.joinToString("") { it.optString("text") }.take(8000)
+}
+
 fun tools(): JSONArray {
   val props = JSONObject("""{"id":{"type":"INTEGER"},"text":{"type":"STRING"},"x":{"type":"INTEGER"},"y":{"type":"INTEGER"}}""")
   val f = JSONArray()

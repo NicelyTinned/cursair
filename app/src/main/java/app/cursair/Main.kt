@@ -54,7 +54,7 @@ class Main : ComponentActivity() {
 
   @Composable fun Home(keys: Keys, open: (Int) -> Unit) {
     var jarvis by remember { mutableStateOf(keys.p.getBoolean("jarvis", false)) }
-    Column(Modifier.fillMaxWidth().padding(top = 160.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
       VoicePanel()
       Row {
         FilterChip(jarvis, { jarvis = !jarvis; keys.p.edit().putBoolean("jarvis", jarvis).apply() }, { Text("Jarvis") })

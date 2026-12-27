@@ -7,16 +7,36 @@ import android.view.*
 import android.widget.*
 import org.json.JSONObject
 
-class Chart(c: Context, private val values: List<Float>, private val labels: List<String>, private val line: Boolean, color: Int) : View(c) {
+class Chart(c: Context, private val values: List<Float>, private val labels: List<String>, private val kind: String, color: Int) : View(c) {
   private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; strokeWidth = 6f; textSize = 24f }
   override fun onDraw(c: Canvas) {
+    if (kind == "pie") {
+      val total = values.sumOf { maxOf(it, 0f).toDouble() }.toFloat().takeIf { it > 0f } ?: return
+      val d = height - 20f; var start = -90f; val base = p.color
+      values.forEachIndexed { i, v ->
+        p.color = base; p.alpha = 255 - i * 190 / values.size
+        val sweep = maxOf(v, 0f) / total * 360f
+        c.drawArc(10f, 10f, 10f + d, 10f + d, start, sweep - 1f, true, p); start += sweep
+        c.drawText("${labels.getOrElse(i) { "" }.take(14)} ${(v / total * 100).toInt()}%", d + 40f, 40f + i * 30f, p)
+      }
+      p.color = base; return
+    }
+    if (kind == "progress") {
+      val row = height.toFloat() / values.size
+      values.forEachIndexed { i, v ->
+        val y = i * row; p.alpha = 60; c.drawRect(0f, y + row * .55f, width.toFloat(), y + row * .8f, p)
+        p.alpha = 255; c.drawRect(0f, y + row * .55f, width * v.coerceIn(0f, 100f) / 100f, y + row * .8f, p)
+        c.drawText("${labels.getOrElse(i) { "" }.take(24)}  ${v.toInt()}%", 0f, y + row * .4f, p)
+      }
+      return
+    }
     val top = maxOf(values.maxOf { it }, 0f); val low = minOf(values.minOf { it }, 0f)
     val span = (top - low).takeIf { it > 0f } ?: 1f
     val step = width.toFloat() / values.size
     fun y(v: Float) = 30f + (height - 70f) * (top - v) / span
     values.forEachIndexed { i, v ->
       val x = step * i + step / 2
-      if (!line) c.drawRect(x - step * .35f, minOf(y(v), y(0f)), x + step * .35f, maxOf(y(v), y(0f)), p)
+      if (kind != "line") c.drawRect(x - step * .35f, minOf(y(v), y(0f)), x + step * .35f, maxOf(y(v), y(0f)), p)
       else { c.drawCircle(x, y(v), 8f, p); if (i > 0) c.drawLine(x - step, y(values[i - 1]), x, y(v), p) }
       c.drawText(if (v % 1f == 0f) v.toInt().toString() else "%.1f".format(v), x - step * .35f, y(maxOf(v, 0f)) - 10f, p)
       c.drawText(labels.getOrElse(i) { "" }.take(6), x - step * .35f, height - 8f, p)
@@ -90,8 +110,18 @@ class Popups(private val c: Context) {
     val body = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; addView(text(rich(a.optString("text").take(4000)), 14f, Color.WHITE)) }
     val v = a.optJSONArray("values"); val l = a.optJSONArray("labels")
     val values = (0 until minOf(v?.length() ?: 0, 12)).map { v!!.optDouble(it, 0.0).toFloat() }.filter { it.isFinite() }
-    if (values.isNotEmpty()) body.addView(Chart(c, values, (0 until (l?.length() ?: 0)).map { l!!.optString(it) }, a.optString("chart") == "line", accent),
+    if (values.isNotEmpty()) body.addView(Chart(c, values, (0 until (l?.length() ?: 0)).map { l!!.optString(it) }, a.optString("chart"), accent),
       LinearLayout.LayoutParams(-1, 300))
+    val html = a.optString("html")
+    if (html.isNotBlank()) body.addView(android.webkit.WebView(c).apply {
+      // Model-written UI: scripts run, but no network, files or navigation.
+      settings.javaScriptEnabled = true; settings.blockNetworkLoads = true; settings.allowFileAccess = false; settings.allowContentAccess = false
+      webViewClient = object : android.webkit.WebViewClient() {
+        override fun shouldOverrideUrlLoading(v: android.webkit.WebView, r: android.webkit.WebResourceRequest) = true
+      }
+      setBackgroundColor(0)
+      loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><style>body{color:#fff;font-family:monospace;margin:0}</style>$html", "text/html", "utf-8", null)
+    }, LinearLayout.LayoutParams(-1, 520))
     val handle = text("◢", 20f, accent).apply { gravity = Gravity.END }
     val box = LinearLayout(c).apply {
       orientation = LinearLayout.VERTICAL; setPadding(24, 16, 16, 8)
@@ -131,7 +161,10 @@ class Popups(private val c: Context) {
     }
     old?.let { at.x = it.x; at.y = it.y; at.width = it.width; at.height = it.height }
     x.setOnClickListener { close(id) }
+    val drop = a.optBoolean("drop")
+    if (drop) { at.x = (screen.widthPixels - at.width) / 2; at.y = 30 }
     wm.addView(box, at); open[id] = box to at
+    if (drop) { box.translationY = -at.height.toFloat(); box.animate().translationY(0f).setDuration(350).start() }
     if (jarvis) android.animation.ObjectAnimator.ofFloat(box, "alpha", 0f, 1f, .3f, 1f, .6f, 1f).apply { duration = 600; start() }
     return "shown with id $id"
   }

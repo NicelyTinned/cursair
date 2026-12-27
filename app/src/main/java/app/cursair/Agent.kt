@@ -28,6 +28,11 @@ class CursorView(c: Context) : View(c) {
   fun anchor() = if (jarvis && !box.isEmpty) PointF(box.right, box.bottom) else PointF(x0 + 55f, y0 + 80f)
   private val box = RectF(); private var alphaNow = 0f; private var caption = ""; private var wave = 1f
   private var anim: android.animation.ValueAnimator? = null
+  var status = ""
+  var hidden = false
+  private var sweep = 1f
+  private val face = c.resources.getFont(R.font.cyber)
+  fun scan() { run(900) { sweep = it } }
   var mode = Mode.IDLE
     set(v) { field = v; paint.setShadowLayer(24f, 0f, 0f, v.color.toInt()); if (v == Mode.INTERACTING && !jarvis) ripple(); invalidate() }
   init { setLayerType(LAYER_TYPE_SOFTWARE, null) }
@@ -51,13 +56,18 @@ class CursorView(c: Context) : View(c) {
   override fun onDraw(c: Canvas) {
     val at = IntArray(2); getLocationOnScreen(at)
     c.translate(-at[0].toFloat(), -at[1].toFloat())
+    if (sweep < 1f) {
+      val y = at[1] + height * sweep
+      val glow = Paint().apply { shader = LinearGradient(0f, y - 160f, 0f, y, 0x0038E1FF, 0x7738E1FF, Shader.TileMode.CLAMP) }
+      c.drawRect(0f, y - 160f, width.toFloat(), y, glow); c.drawRect(0f, y, width.toFloat(), y + 5f, hud)
+    }
     if (jarvis) {
-      val turn = (System.currentTimeMillis() / 6 % 360).toFloat()
-      val cx = width - 70f + at[0]; val cy = 150f
-      hud.color = mode.color.toInt(); hud.alpha = 220
-      c.drawArc(cx - 30f, cy - 30f, cx + 30f, cy + 30f, turn, 260f, false, hud)
-      c.drawCircle(cx, cy, 10f, hud); hud.color = 0xFF38E1FF.toInt()
-      postInvalidateDelayed(50)
+      if (!hidden) {
+        val cx = width - 100f + at[0]
+        c.core(cx, 190f, 46f, mode.color.toInt(), "J", Voice.level, face)
+        type.alpha = 255; type.textAlign = Paint.Align.RIGHT; c.drawText(status, width - 20f + at[0], 310f, type); type.textAlign = Paint.Align.LEFT
+      }
+      postInvalidateDelayed(40)
       if (alphaNow <= 0f) return
       hud.alpha = (255 * alphaNow).toInt(); type.alpha = hud.alpha
       val n = minOf(box.width(), box.height()) * .25f
@@ -124,6 +134,8 @@ class Agent : AccessibilityService(), SensorEventListener {
   fun arrangePopup(a: org.json.JSONObject) = popups.arrange(a)
   fun listPopups() = popups.describe()
   fun closePopup(id: String): String { popups.close(id.ifBlank { "all" }); return "closed" }
+  fun scan() { cursor?.scan() }
+  fun status(s: String) { cursor?.let { it.status = s; it.invalidate() } }
   fun hide() { getSystemService(SensorManager::class.java).unregisterListener(this); cursor?.let { wm.removeView(it) }; cursor = null }
 
   fun diagnose() {
@@ -158,6 +170,9 @@ class Agent : AccessibilityService(), SensorEventListener {
     nodes = found; labels = found.map { label(it) }
     return text.toString()
   }
+
+  /** The screen, unless Cursair itself is in front. */
+  fun snapshot(): String? = if (appRoot()?.packageName == packageName) null else screen()
 
   /** Runs one typed action and returns what happened plus the new screen. */
   suspend fun act(name: String, args: Map<String, Any?>): String {
@@ -318,6 +333,7 @@ class Agent : AccessibilityService(), SensorEventListener {
     var bmp = Capture.frame
     if (bmp == null && android.os.Build.VERSION.SDK_INT >= 30 && (application as App).keys.p.getBoolean("shots", false)) {
       val d = CompletableDeferred<Bitmap?>()
+      cursor?.let { it.hidden = true; it.invalidate() }; delay(80)
       takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
         override fun onSuccess(s: ScreenshotResult) {
           d.complete(Bitmap.wrapHardwareBuffer(s.hardwareBuffer, s.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false)); s.hardwareBuffer.close()
@@ -327,6 +343,7 @@ class Agent : AccessibilityService(), SensorEventListener {
       bmp = d.await()?.let { Bitmap.createScaledBitmap(it, 720, 720 * it.height / it.width, true) }
     }
     val out = java.io.ByteArrayOutputStream()
+    cursor?.hidden = false
     bmp?.let { mark(it) }?.compress(Bitmap.CompressFormat.JPEG, 60, out) ?: return null
     return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
   }

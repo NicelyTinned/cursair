@@ -14,8 +14,8 @@ object Tools {
     "open_panel" to ("Open a system panel, then use look and tap to toggle it. text = wifi, internet, bluetooth or settings" to """{"text":{"type":"STRING"}}"""),
     "find_files" to ("List files in the shared folder whose name contains text (blank = all)" to """{"text":{"type":"STRING"}}"""),
     "read_file" to ("Read a text file. id = number from find_files" to """{"id":{"type":"INTEGER"}}"""),
-    "show_popup" to ("Show a floating window. Several can be open. Reusing an id updates that one. text supports '# ' headings, **bold** and '- ' bullets. chart = bar or line. color = purple, blue, cyan, green, red, orange, pink or yellow" to
-      """{"id":{"type":"STRING"},"title":{"type":"STRING"},"text":{"type":"STRING"},"color":{"type":"STRING"},"chart":{"type":"STRING"},"labels":{"type":"ARRAY","items":{"type":"STRING"}},"values":{"type":"ARRAY","items":{"type":"NUMBER"}}}"""),
+    "show_popup" to ("Show a floating window. Several can be open. Reusing an id updates that one. text supports '# ' headings, **bold** and '- ' bullets. chart = bar, line, pie or progress (0-100). html = your own custom UI with inline CSS and JS, offline only. color = purple, blue, cyan, green, red, orange, pink or yellow" to
+      """{"id":{"type":"STRING"},"title":{"type":"STRING"},"text":{"type":"STRING"},"color":{"type":"STRING"},"chart":{"type":"STRING"},"html":{"type":"STRING"},"labels":{"type":"ARRAY","items":{"type":"STRING"}},"values":{"type":"ARRAY","items":{"type":"NUMBER"}}}"""),
     "arrange_popup" to ("Move or resize an open pop-up. x, y = top-left corner; x, y, width, height are percent of the screen" to
       """{"id":{"type":"STRING"},"x":{"type":"INTEGER"},"y":{"type":"INTEGER"},"width":{"type":"INTEGER"},"height":{"type":"INTEGER"}}"""),
     "list_popups" to ("List open pop-ups with their positions and sizes" to "{}"),
@@ -35,6 +35,9 @@ object Tools {
     "board_delete" to ("Delete a Workspace item by id, or all" to """{"id":{"type":"STRING"}}"""),
     "board_focus" to ("Scroll the view to an item" to """{"id":{"type":"STRING"}}"""),
     "board_list" to ("Read what is on the Workspace" to "{}"),
+    "ask_model" to ("Consult a stronger Gemini text model for hard reasoning, code or writing. model = hydrogen, helium, flash38 or flash36. Give it all the context in text" to
+      """{"model":{"type":"STRING"},"text":{"type":"STRING"}}"""),
+    "recent_sms" to ("Recent text messages" to "{}"), "call_log" to ("Recent calls" to "{}"), "location" to ("Last known location" to "{}"),
     "close_popup" to ("Close a floating window by id, or all" to """{"id":{"type":"STRING"}}"""))
   private var found = listOf<Pair<String, Uri>>()
 
