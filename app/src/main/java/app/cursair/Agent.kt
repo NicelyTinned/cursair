@@ -33,6 +33,33 @@ class CursorView(c: Context) : View(c) {
   private var sweep = 1f
   private val face = c.resources.getFont(R.font.cyber)
   fun scan() { run(900) { sweep = it } }
+  private var fx = 1f; private var kind = 0; private var tint = 0
+  /** A short animation that shows which sort of tool is running. */
+  fun effect(name: String) {
+    val (k, color) = when (name) {
+      "web_search", "read_page" -> 1 to 0x38E1FF       // radar
+      "run_command" -> 2 to 0x5EE08A                   // code rain
+      "ask_model", "remember", "forget" -> 3 to 0xB9A9FF // orbit
+      "find_files", "read_file", "find_contact", "calendar", "notifications", "recent_sms", "call_log", "location", "read_clipboard", "board_list" -> 4 to 0xFFD43B // data stream
+      "look", "end_session" -> return
+      else -> 5 to 0x38E1FF                            // edge pulse
+    }
+    kind = k; tint = color or 0xFF000000.toInt(); run(if (k == 5) 500L else 900L) { fx = it }
+  }
+  private fun drawEffect(c: Canvas) {
+    if (fx >= 1f) return
+    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tint; style = Paint.Style.STROKE; strokeWidth = 5f; typeface = face; textSize = 30f }
+    val w = width.toFloat(); val h = height.toFloat(); val fade = 1f - fx
+    p.alpha = (230 * fade).toInt()
+    when (kind) {
+      1 -> for (i in 0..2) c.drawCircle(w / 2, h / 2, w * ((fx + i * .22f) % 1f), p)
+      2 -> { p.style = Paint.Style.FILL; for (i in 0 until 14) for (j in 0 until 6) c.drawText(((i * 7 + j * 3) % 2).toString(), 20f + i * w / 14, fx * h + j * 40f - 120f + (i % 4) * 90f, p) }
+      3 -> { p.style = Paint.Style.FILL; for (i in 0 until 12) { val a = i * Math.PI / 6 + fx * 5; val r = w * .22f
+        c.drawCircle(w / 2 + (r * Math.cos(a)).toFloat(), h / 2 + (r * Math.sin(a)).toFloat(), 6f + i, p) } }
+      4 -> for (i in 0 until 10) { val y = h * (i + .5f) / 10; val x = fx * (w + 300f) - 300f + (i % 3) * 60f; c.drawLine(x, y, x + 220f, y, p); c.drawLine(w - x, y + 30f, w - x - 120f, y + 30f, p) }
+      else -> for (i in 1..3) { p.strokeWidth = i * 14f; p.alpha = (90 * fade).toInt(); c.drawRect(0f, 0f, w, h, p) }
+    }
+  }
   var mode = Mode.IDLE
     set(v) { field = v; paint.setShadowLayer(24f, 0f, 0f, v.color.toInt()); if (v == Mode.INTERACTING && !jarvis) ripple(); invalidate() }
   init { setLayerType(LAYER_TYPE_SOFTWARE, null) }
@@ -54,6 +81,8 @@ class CursorView(c: Context) : View(c) {
     }
   }
   override fun onDraw(c: Canvas) {
+    if (hidden) return // keep our effects out of screenshots
+    drawEffect(c)
     val at = IntArray(2); getLocationOnScreen(at)
     c.translate(-at[0].toFloat(), -at[1].toFloat())
     if (sweep < 1f) {
@@ -135,6 +164,7 @@ class Agent : AccessibilityService(), SensorEventListener {
   fun listPopups() = popups.describe()
   fun closePopup(id: String): String { popups.close(id.ifBlank { "all" }); return "closed" }
   fun scan() { cursor?.scan() }
+  fun effect(name: String) { cursor?.effect(name) }
   fun status(s: String) { cursor?.let { it.status = s; it.invalidate() } }
   fun hide() { getSystemService(SensorManager::class.java).unregisterListener(this); cursor?.let { wm.removeView(it) }; cursor = null }
 
@@ -330,10 +360,11 @@ class Agent : AccessibilityService(), SensorEventListener {
   /** JPEG for the Live model: opt-in, and never while a password field is showing. */
   suspend fun picture(): String? {
     if (nodes.any { it.isPassword }) return null
+    cursor?.let { it.hidden = true; it.invalidate() }
+    delay(if (Capture.frame != null) 400 else 80)
     var bmp = Capture.frame
     if (bmp == null && android.os.Build.VERSION.SDK_INT >= 30 && (application as App).keys.p.getBoolean("shots", false)) {
       val d = CompletableDeferred<Bitmap?>()
-      cursor?.let { it.hidden = true; it.invalidate() }; delay(80)
       takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
         override fun onSuccess(s: ScreenshotResult) {
           d.complete(Bitmap.wrapHardwareBuffer(s.hardwareBuffer, s.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false)); s.hardwareBuffer.close()

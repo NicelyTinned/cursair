@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.LocalContext
   TextButton({ data.launch("android.permission.READ_SMS") }) { Text("Allow SMS") }
   TextButton({ data.launch("android.permission.READ_CALL_LOG") }) { Text("Allow call log") }
   TextButton({ data.launch("android.permission.ACCESS_COARSE_LOCATION") }) { Text("Allow location") }
+  TextButton({ data.launch("android.permission.BLUETOOTH_CONNECT") }) { Text("Allow Bluetooth") }
+  TextButton({ c.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }) { Text("Allow Do Not Disturb control") }
   TextButton({ c.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }) { Text("Notification access") }
   var memory by remember { mutableStateOf(Assist.memory(c)) }
   Text("Memory: " + memory.joinToString("; ").ifBlank { "empty" })

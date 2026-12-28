@@ -39,6 +39,11 @@ object Tools {
       """{"model":{"type":"STRING"},"text":{"type":"STRING"}}"""),
     "recent_sms" to ("Recent text messages" to "{}"), "call_log" to ("Recent calls" to "{}"), "location" to ("Last known location" to "{}"),
     "read_page" to ("Read the full text of a web page. text = its address, for example one from web_search" to """{"text":{"type":"STRING"}}"""),
+    "flashlight" to ("Turn the torch on or off. text = on or off" to """{"text":{"type":"STRING"}}"""),
+    "copy_text" to ("Copy text to the clipboard" to """{"text":{"type":"STRING"}}"""),
+    "read_clipboard" to ("Read the clipboard; Android only allows it while Cursair is in front" to "{}"),
+    "do_not_disturb" to ("Turn Do Not Disturb on or off. text = on or off" to """{"text":{"type":"STRING"}}"""),
+    "bluetooth_devices" to ("List paired Bluetooth devices. To connect one, use open_panel bluetooth then tap it" to "{}"),
     "close_popup" to ("Close a floating window by id, or all" to """{"id":{"type":"STRING"}}"""))
   private var found = listOf<Pair<String, Uri>>()
 

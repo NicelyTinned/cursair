@@ -33,7 +33,14 @@ class HudView(c: Context, private val onTap: () -> Unit) : View(c) {
     for ((a, b) in listOf((w * .25f to 8f) to (w * .35f to 8f), (w * .35f to 8f) to (w * .4f to 34f), (w * .4f to 34f) to (w * .6f to 34f), (w * .6f to 34f) to (w * .65f to 8f), (w * .65f to 8f) to (w * .75f to 8f)))
       c.drawLine(a.first, a.second, b.first, b.second, line)
     c.core(w / 2, height / 2f, w * .2f, color, label, Voice.level, font)
-    postInvalidateOnAnimation()
+    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = this@HudView.color; textSize = width * .032f; typeface = font }
+    val battery = context.getSystemService(android.os.BatteryManager::class.java).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+    c.drawText(java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date()), 30f, 70f, text)
+    c.drawText("PWR $battery%", w - 190f, 70f, text)
+    c.drawText(Voice.status.take(34).uppercase(), 30f, height - 34f, text)
+    text.strokeWidth = 4f
+    for ((x, dx) in listOf(8f to 60f, w - 8f to -60f)) for ((y, dy) in listOf(8f to 60f, height - 8f to -60f)) { c.drawLine(x, y, x + dx, y, text); c.drawLine(x, y, x, y + dy, text) }
+    postInvalidateDelayed(33)
   }
   override fun onTouchEvent(e: MotionEvent): Boolean {
     val inside = Math.hypot((e.x - width / 2).toDouble(), (e.y - height / 2).toDouble()) < width * .28

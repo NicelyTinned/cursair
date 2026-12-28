@@ -37,6 +37,7 @@ class Voice : Service() {
   @Volatile private var ready = false
   @Volatile private var on = false
   @Volatile private var session = 0
+  @Volatile private var turnDone = false
   private var note = ""
   private val prefs get() = (application as App).keys.p
   private val wake get() = prefs.getBoolean("wake", false)
@@ -74,7 +75,7 @@ class Voice : Service() {
   }
   private fun listen() {
     if (!on || inSession) return
-    status = if (note.isBlank()) "Standby: say Jarvis" else "Standby (last: $note)"
+    status = if (note.isBlank()) "Standby: say Hey Jarvis" else "Standby (last: $note)"
     val e = ear ?: Wake(this, { if (on && !inSession) begin() }, { why -> status = why }).also { ear = it }
     e.start()
   }
@@ -166,8 +167,10 @@ class Voice : Service() {
       if (c.optBoolean("interrupted")) { out.clear(); track?.pause(); track?.flush(); track?.play() }
       c.optJSONObject("inputTranscription")?.let { say("You", it.optString("text")) }
       c.optJSONObject("outputTranscription")?.let { say("Cursair", it.optString("text")) }
+      val finished = c.optBoolean("turnComplete") || c.optBoolean("generationComplete")
       val parts = c.optJSONObject("modelTurn")?.optJSONArray("parts") ?: JSONArray()
-      for (n in 0 until parts.length()) parts.getJSONObject(n).optJSONObject("inlineData")?.let { out.put(Base64.decode(it.getString("data"), Base64.DEFAULT)) }
+      for (n in 0 until parts.length()) parts.getJSONObject(n).optJSONObject("inlineData")?.let { turnDone = false; out.put(Base64.decode(it.getString("data"), Base64.DEFAULT)) }
+      if (finished) turnDone = true
     }
     m.optJSONObject("sessionResumptionUpdate")?.let { if (it.optBoolean("resumable")) handle = it.optString("newHandle") }
     if (m.has("goAway")) { ready = false; val old = ws; ws = null; old?.close(1000, null); connect() }
@@ -182,6 +185,7 @@ class Voice : Service() {
       val job = scope.launch {
         before?.join() // one action at a time, in order
         val agent = Agent.live
+        agent?.effect(name)
         agent?.status(when (name) {
           "look" -> "READING SCREEN"; "web_search" -> "SEARCHING"; "run_command" -> "EXECUTING"
           "read_page" -> "READING PAGE"; "ask_model" -> "CONSULTING " + args.optString("model").uppercase()
@@ -250,7 +254,22 @@ class Voice : Service() {
       .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
       .setBufferSizeInBytes(9600).build()
     track = t; t.play()
-    thread { while (on && session == mine) out.poll(100, TimeUnit.MILLISECONDS)?.let { if (on && session == mine) t.write(it, 0, it.size) }; t.release() }
+    thread {
+      var target = 14400 // bytes of 24 kHz audio: 0.3 s, up to 1 s on a shaky connection
+      var playing = false
+      while (on && session == mine) {
+        if (!playing) {
+          if (out.isEmpty()) { Thread.sleep(20); continue }
+          val since = SystemClock.elapsedRealtime()
+          while (on && !turnDone && out.sumOf { it.size } < target && SystemClock.elapsedRealtime() - since < target / 48 + 150) Thread.sleep(20)
+          playing = true
+        }
+        val chunk = out.poll(150, TimeUnit.MILLISECONDS)
+        if (chunk != null) { if (on && session == mine) t.write(chunk, 0, chunk.size) }
+        else { target = if (turnDone) maxOf(14400, target * 3 / 4) else minOf(48000, target * 3 / 2); playing = false }
+      }
+      t.release()
+    }
     thread {
       val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
       val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 6400))
