@@ -151,6 +151,7 @@ class Main : ComponentActivity() {
     Workspace()
     TextButton({ startActivity(Intent(this@Main, Browser::class.java)) }) { Text("Open browser") }
     Text("Shake to hide or show the cursor. Volume down ends a session.")
+    Modes()
     Setting(keys, "size", "Cursor size %", 100, 50..200)
     var voice by remember { mutableStateOf(keys.p.getString("voice", "")!!) }
     OutlinedTextField(voice, { voice = it.trim(); keys.p.edit().putString("voice", voice).apply() }, label = { Text("Voice name (blank = default)") })

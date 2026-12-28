@@ -29,6 +29,12 @@ class Keys(c: Context) {
   }
   fun setTavily(key: String) = p.edit().putString("tavily", seal(key)).apply()
   fun tavilyKey(): String? = p.getString("tavily", null)?.let { open(it) }
+  fun setHome(url: String, token: String?) {
+    p.edit().putString("haUrl", url).apply()
+    if (token != null) p.edit().putString("ha", seal(token)).apply()
+  }
+  fun homeUrl(): String = p.getString("haUrl", "") ?: ""
+  fun homeToken(): String? = p.getString("ha", null)?.let { open(it) }
   fun add(name: String, key: String) {
     val v = seal(key)
     save(all() + JSONObject().put("id", System.currentTimeMillis()).put("name", name).put("v", v).put("on", true))

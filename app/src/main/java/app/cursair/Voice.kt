@@ -39,6 +39,41 @@ class Voice : Service() {
   @Volatile private var session = 0
   @Volatile private var turnDone = false
   private var note = ""
+  private val translate get() = prefs.getBoolean("translate", false)
+  private fun translationSetup() = JSONObject().put("setup", JSONObject()
+    .put("model", "models/" + prefs.getString("translateModel", "gemini-4-live-translate"))
+    .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO")))
+    .put("inputAudioTranscription", JSONObject()).put("outputAudioTranscription", JSONObject())
+    .put("translationConfig", JSONObject().put("targetLanguageCode", prefs.getString("targetLang", "en"))))
+  private fun transcriptPanel() {
+    val id = "transcript"
+    val a = JSONObject().put("id", id).put("type", "panel").put("title", "Transcript").put("text", log.takeLast(1500)).put("color", "cyan").put("w", 520).put("h", 360)
+    Board.run(this, if (Board.find(id) == null) "board_add" else "board_update", a)
+  }
+  /** Looks through the camera every 8 seconds while Recognition is on in a session. */
+  private fun startRecognition() {
+    val tick = object : Runnable {
+      override fun run() {
+        if (!inSession || !prefs.getBoolean("recognize", false)) return
+        scope.launch { Snap.capture(this@Voice)?.let { send(JSONObject().put("realtimeInput", JSONObject().put("video", JSONObject().put("mimeType", "image/jpeg").put("data", it)))) } }
+        main.postDelayed(this, 8000)
+      }
+    }
+    main.postDelayed(tick, 2000)
+  }
+  private suspend fun homeTool(name: String, args: JSONObject, agent: Agent?): String {
+    val k = (application as App).keys
+    val url = k.homeUrl(); val token = k.homeToken() ?: return "Add a Home Assistant token in Settings first"
+    if (name == "ha_states") return withContext(Dispatchers.IO) { Home.states(url, token, args.optString("text")) }
+    val svc = args.optString("service"); val entity = args.optString("entity")
+    return when {
+      !Home.permitted(svc) -> "that service is not allowed"
+      Home.needsYes(svc) && agent?.allowed("Allow $svc on $entity?") != true -> "the user did not allow it"
+      else -> withContext(Dispatchers.IO) {
+        Home.call(url, token, "POST", "/api/services/${Home.domainOf(svc)}/${svc.substringAfter('.')}", JSONObject().put("entity_id", entity)); "done"
+      }
+    }
+  }
   private val prefs get() = (application as App).keys.p
   private val wake get() = prefs.getBoolean("wake", false)
   private var ear: Wake? = null
@@ -62,7 +97,7 @@ class Voice : Service() {
     val stop = PendingIntent.getService(this, 0, Intent(this, Voice::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
     val n = Notification.Builder(this, "v").setSmallIcon(R.drawable.icon).setContentTitle("Cursair is listening")
       .addAction(Notification.Action.Builder(null, "Stop", stop).build()).build()
-    if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(1, n)
+    if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or (if (prefs.getBoolean("recognize", false)) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)) else startForeground(1, n)
   }
   private fun chime(tone: Int) {
     val t = ToneGenerator(AudioManager.STREAM_MUSIC, 40); t.startTone(tone, 150); main.postDelayed({ t.release() }, 400)
@@ -86,7 +121,7 @@ class Voice : Service() {
   /** Ends the Live session; goes back to standby if the wake word is on. */
   private fun sleep() {
     if (!inSession) return
-    inSession = false; chime(ToneGenerator.TONE_PROP_BEEP2); session++; ready = false; val old = ws; ws = null; old?.close(1000, null)
+    inSession = false; main.removeCallbacksAndMessages(null); chime(ToneGenerator.TONE_PROP_BEEP2); session++; ready = false; val old = ws; ws = null; old?.close(1000, null)
     jobs.values.forEach { it.cancel() }; jobs.clear(); out.clear(); track = null; level = 0f
     Agent.live?.hide(); save()
     main.postDelayed({ listen() }, 800)
@@ -106,6 +141,7 @@ class Voice : Service() {
     val start = Assist.startContext(this) + (Agent.live?.snapshot()?.let { "\nCurrent screen, its element ids are valid until it changes:\n" + it } ?: "")
     ws = client.newWebSocket(req, object : WebSocketListener() {
       override fun onOpen(w: WebSocket, r: Response) {
+        if (translate) { w.send(translationSetup().toString()); return }
         val fns = JSONArray()
         listOf("look", "tap", "long_press", "type", "scroll_down", "scroll_up", "back", "home", "open_app", "swipe_up", "swipe_down", "swipe_left", "swipe_right", "tap_at", "end_session", "web_search", "recents").forEach {
           fns.put(JSONObject().put("name", it).put("description", "$it on the phone. id = element number from the last screen; text = input, app name or search query; x,y = 0..1000")
@@ -162,7 +198,7 @@ class Voice : Service() {
   private fun post(text: String) { main.post { if (on) handle(JSONObject(text)) } }
 
   private fun handle(m: JSONObject) {
-    if (m.has("setupComplete")) { status = "Listening"; Agent.live?.show(); ready = true; retries = 0; if (track == null) audio() }
+    if (m.has("setupComplete")) { status = if (translate) "Translating" else "Listening"; Agent.live?.show(); if (prefs.getBoolean("recognize", false) && !translate) startRecognition(); ready = true; retries = 0; if (track == null) audio() }
     m.optJSONObject("serverContent")?.let { c ->
       if (c.optBoolean("interrupted")) { out.clear(); track?.pause(); track?.flush(); track?.play() }
       c.optJSONObject("inputTranscription")?.let { say("You", it.optString("text")) }
@@ -200,6 +236,14 @@ class Voice : Service() {
               val tavilyKey = (application as App).keys.tavilyKey() ?: error("Add a Tavily key in Settings")
               withContext(Dispatchers.IO) { readPage(tavilyKey, args.optString("text")) }
             }
+            else if (name == "look_around") {
+              val shot = Snap.capture(this@Voice)
+              if (shot == null) "no camera picture; Recognition may be off or camera access denied" else {
+                send(JSONObject().put("realtimeInput", JSONObject().put("video", JSONObject().put("mimeType", "image/jpeg").put("data", shot))))
+                "camera picture sent; describe only what you can see"
+              }
+            }
+            else if (name == "ha_states" || name == "ha_call") homeTool(name, args, agent)
             else if (name == "ask_model") {
               val key = (application as App).keys.next()
               withContext(Dispatchers.IO) { consult(key, args.optString("model"), args.optString("text")) }
@@ -244,6 +288,7 @@ class Voice : Service() {
   private fun say(who: String, t: String) {
     if (who != speaker) { log += "\n$who: "; speaker = who }
     log = (log + t).takeLast(8000)
+    if (prefs.getBoolean("transcribe", false)) transcriptPanel()
   }
 
   @Suppress("MissingPermission")

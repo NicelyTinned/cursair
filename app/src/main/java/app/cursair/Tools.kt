@@ -44,6 +44,10 @@ object Tools {
     "read_clipboard" to ("Read the clipboard; Android only allows it while Cursair is in front" to "{}"),
     "do_not_disturb" to ("Turn Do Not Disturb on or off. text = on or off" to """{"text":{"type":"STRING"}}"""),
     "bluetooth_devices" to ("List paired Bluetooth devices. To connect one, use open_panel bluetooth then tap it" to "{}"),
+    "set_mode" to ("Turn a mode on or off, applied from the next session. text = jarvis, cursair, recognize, translate, transcribe or checkin. value = on or off (not needed for jarvis or cursair)" to """{"text":{"type":"STRING"},"value":{"type":"STRING"}}"""),
+    "look_around" to ("Take one camera picture of the surroundings and look at it. Needs Recognition on" to "{}"),
+    "ha_states" to ("List Home Assistant device states. text = optional name filter, e.g. light" to """{"text":{"type":"STRING"}}"""),
+    "ha_call" to ("Call a Home Assistant service. service like light.turn_on, switch.turn_off, climate.set_temperature; entity = entity_id like light.kitchen. Locks and alarms need the user's yes" to """{"service":{"type":"STRING"},"entity":{"type":"STRING"}}"""),
     "close_popup" to ("Close a floating window by id, or all" to """{"id":{"type":"STRING"}}"""))
   private var found = listOf<Pair<String, Uri>>()
 

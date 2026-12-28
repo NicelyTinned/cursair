@@ -104,6 +104,13 @@ object Assist {
         val adapter = c.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter
         if (adapter?.isEnabled != true) "Bluetooth is off" else adapter.bondedDevices.joinToString { it.name ?: "unnamed" }.ifBlank { "no paired devices" }
       }
+      "set_mode" -> {
+        val key = mapOf("jarvis" to "jarvis", "cursair" to "jarvis", "recognize" to "recognize", "translate" to "translate", "transcribe" to "transcribe", "checkin" to "checkin")[text] ?: return "unknown mode"
+        val on = when (text) { "cursair" -> false; "jarvis" -> true; else -> a.optString("value") == "on" }
+        c.getSharedPreferences("cursair", 0).edit().putBoolean(key, on).apply()
+        if (key == "checkin") CheckIn.schedule(c, on)
+        "$text ${if (on) "on" else "off"}; applies from the next session"
+      }
       else -> "unknown tool"
     }
   }
